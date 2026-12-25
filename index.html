@@ -309,7 +309,7 @@
     <p>Exports the camera, actor poses, timing, lighting, and input lock as one sequence file.</p>
     <p>Drop it in the game repo under <code>assets/cinematics/</code>, then open the game with <code>?cine=&lt;id&gt;</code> to play it in town.</p>
     <div class="pathbox"><code id="exportPath">assets/cinematics/mayor-mayor-intro.sequence.json</code><button class="iconbtn" id="copyPathBtn" aria-label="Copy destination path"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="11" height="11" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button></div>
-    <div class="modal-actions"><button class="toolbtn" id="closeModal">Cancel</button><button class="primary" id="downloadBtn"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>Download JSON</button></div>
+    <div role="status" id="exportValidation" aria-live="polite"></div><div class="modal-actions"><button class="toolbtn" id="closeModal">Cancel</button><button class="primary" id="downloadBtn"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg>Download JSON</button></div>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -317,6 +317,7 @@
 <script src="vendor/three.min.js"></script>
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/snug-pose-library.js"></script>
+<script src="sequence-validation.js"></script>
 <script>
 (function(){
   'use strict';
@@ -338,8 +339,9 @@
   var actorLabel='Player Avatar';
   var actor2Label='Second actor';
   var currentSetId='cyclical-city-gate';
-  var cameraKeys=[{time:0,lens:35,frame:'wide'},{time:2.28,lens:52,frame:'medium'},{time:4.38,lens:42,frame:'medium'}];
-  var lightKeys=[{time:0,intensity:1.1},{time:3.1,intensity:1.3}];
+  function defaultCameraKeys(){return [{time:0,lens:35,frame:'wide'},{time:2.28,lens:52,frame:'medium'},{time:4.38,lens:42,frame:'medium'}];}
+  function defaultLightKeys(){return [{time:0,intensity:1.1},{time:3.1,intensity:1.3}];}
+  var cameraKeys=defaultCameraKeys(), lightKeys=defaultLightKeys();
   var customKeys=[];
 
   /* ================= Cast: real game characters ================= */
@@ -1120,7 +1122,7 @@
     syncDuration();renderBeatUI();seek(idx>0?list[idx-1].start+0.05:0.05);showToast('Beat removed');
   }
   function newScene(){
-    setPlaying(false);beats=defaultBeats();beats2=[];customKeys=[];history=[];
+    setPlaying(false);beats=defaultBeats();beats2=[];customKeys=[];history=[];cameraKeys=defaultCameraKeys();lightKeys=defaultLightKeys();
     clearActor2();
     document.querySelectorAll('.key.custom').forEach(function(k){k.remove();});
     var sn=document.getElementById('sceneName');if(sn)sn.value='Untitled scene';
@@ -1130,7 +1132,9 @@
   /* ================= Keys / export / import ================= */
   function addKey(track){
     var snap=document.getElementById('snapToggle').checked, t=snap?Math.round(time*10)/10:Math.round(time*100)/100;
-    history.push({track:track,time:t});customKeys.push({track:track,time:t});
+    var key={track:track,time:t};
+    if(track==='camera')key.state=cameraState(t);
+    history.push(key);customKeys.push(key);
     var lane=document.querySelector('[data-track="'+track+'"]');
     if(lane){var k=document.createElement('span');k.className='key custom';k.style.left=(t/DURATION*100)+'%';k.dataset.time=t;lane.appendChild(k);}
     showToast((track==='camera'?'Camera':'Actor pose')+' key added at '+t.toFixed(1)+'s');
@@ -1138,11 +1142,34 @@
   function sceneTitle(){var el=document.getElementById('sceneName');var t=el?el.value.trim():'';return t||'Mayor Mayor intro';}
   function sceneId(){return sceneTitle().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'untitled-scene';}
   function syncSceneName(){var h=document.querySelector('.sequence-name');if(h)h.textContent=sceneTitle();var p=document.getElementById('exportPath');if(p)p.textContent='assets/cinematics/'+sceneId()+'.sequence.json';}
-  function exportBeats(list){return list.map(function(b){var o={time:b.start,duration:Number((b.end-b.start).toFixed(2)),action:b.pose,easing:document.getElementById('easeSelect').value};if(b.move)o.move=true;if(b.hop)o.hop=true;return o;});}
+  function exportBeats(list){return list.map(function(b){var o={time:Number(b.start.toFixed(4)),duration:Number((b.end-b.start).toFixed(4)),action:b.pose,easing:document.getElementById('easeSelect').value};if(b.move)o.move=true;if(b.hop)o.hop=true;return o;});}
   function exportActors(){
     var out=[{id:actorId,spawn:'stage-left',beats:exportBeats(beats)}];
     if(actor2Id)out.push({id:actor2Id,spawn:'stage-right',beats:exportBeats(beats2)});
     return out;
+  }
+  function cameraState(t){
+    var fr=document.querySelector('#framingSeg .active');
+    return {time:t,lens:Number(lensInput.value),frame:fr?fr.dataset.frame:'wide',
+      position:[posX,posY,posZ].map(function(el){return el.value.trim()?Number(el.value):NaN;}),
+      rotationDegrees:[rotX,rotY,rotZ].map(function(el){return el.value.trim()?Number(el.value):NaN;})};
+  }
+  function exportCameraKeys(){
+    var keys=new Map();
+    cameraKeys.filter(function(k){return k.time<=DURATION;}).forEach(function(k){keys.set(k.time,k);});
+    customKeys.filter(function(k){return k.track==='camera';}).forEach(function(k){keys.set(k.time,k.state);});
+    return Array.from(keys.values()).sort(function(a,b){return a.time-b.time;});
+  }
+  function exportValidation(data){
+    return CinematicValidation.validate(data,['player'].concat(Object.keys(NPC_BY_ID)));
+  }
+  function showExportValidation(data){
+    var check=exportValidation(data);
+    var el=document.getElementById('exportValidation');
+    el.textContent=check.errors.length?'Fix before export: '+check.errors.join(' · '):
+      check.warnings.length?'Game-ready with notes: '+check.warnings.join(' · '):'Game schema, cast, timing and keys passed validation.';
+    document.getElementById('downloadBtn').disabled=!!check.errors.length;
+    return check;
   }
   function exportData(){
     var dlg=beats.filter(function(b){return b.dialogue&&b.dialogue.trim();}).map(function(b){return{time:b.start,end:b.end,speaker:actorLabel,text:b.dialogue.trim()};});
@@ -1152,8 +1179,8 @@
       playback:{nonInteractive:document.getElementById('lockInput').checked,loop:false,returnControl:true},
       set:{id:currentSetId},
       actors:exportActors(),
-      camera:{name:document.getElementById('shotName').value||'Wide arrival',transform:{position:[+posX.value||0,+posY.value||0,+posZ.value||0],rotationDegrees:[+rotX.value||0,+rotY.value||0,+rotZ.value||0]},keys:cameraKeys.concat(customKeys.filter(function(k){return k.track==='camera';}).map(function(k){return{time:k.time,lens:+lensInput.value||35,frame:(document.querySelector('#framingSeg .active')||{}).dataset?document.querySelector('#framingSeg .active').dataset.frame:'wide',position:[+posX.value||0,+posY.value||0,+posZ.value||0],rotationDegrees:[+rotX.value||0,+rotY.value||0,+rotZ.value||0]};}))},
-      lighting:{rig:'warm-key',keys:lightKeys},
+      camera:{name:document.getElementById('shotName').value||'Wide arrival',transform:{position:cameraState(0).position,rotationDegrees:cameraState(0).rotationDegrees},keys:exportCameraKeys()},
+      lighting:{rig:'warm-key',keys:lightKeys.filter(function(k){return k.time<=DURATION;})},
       audio:{syncMarkers:[]}, dialogue:dlg,
       events:[{time:DURATION,type:'sequence.complete'}]
     };
@@ -1269,7 +1296,7 @@
   document.getElementById('beatDuration').addEventListener('change',function(){setBeatDuration(this.value);});
   document.getElementById('beatDialogue').addEventListener('input',function(){var b=currentBeat();if(b)b.dialogue=this.value;});
   syncDuration();renderBeatUI();
-  document.getElementById('exportBtn').addEventListener('click',function(){syncSceneName();document.getElementById('exportModal').classList.add('open');});
+  document.getElementById('exportBtn').addEventListener('click',function(){syncSceneName();showExportValidation(exportData());document.getElementById('exportModal').classList.add('open');});
   document.getElementById('closeModal').addEventListener('click',function(){document.getElementById('exportModal').classList.remove('open');});
   document.getElementById('exportModal').addEventListener('click',function(e){if(e.target===this)this.classList.remove('open');});
   document.getElementById('copyPathBtn').addEventListener('click',function(){
@@ -1278,7 +1305,8 @@
   document.getElementById('sceneName').addEventListener('input',syncSceneName);
   document.getElementById('downloadBtn').addEventListener('click',function(){
     syncSceneName();
-    var blob=new Blob([JSON.stringify(exportData(),null,2)],{type:'application/json'});
+    var data=exportData();if(showExportValidation(data).errors.length)return;
+    var blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
     var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=sceneId()+'.sequence.json';a.click();
     setTimeout(function(){URL.revokeObjectURL(a.href);},500);
     document.getElementById('exportModal').classList.remove('open');
@@ -1290,7 +1318,20 @@
     reader.onload=function(){
       try{
         var data=JSON.parse(reader.result);
-        if(!data.schema||data.schema.indexOf('selsocsoc.cinematic')!==0)throw new Error();
+        var check=exportValidation(data);
+        var importErrors=check.errors.filter(function(e){return e.indexOf('uses a pose unsupported by the game player (sit)')===-1;});
+        if(importErrors.length){showToast('Import blocked: '+importErrors[0]);return;}
+        setPlaying(false);history=[];customKeys=[];
+        document.querySelectorAll('.key.custom').forEach(function(k){k.remove();});
+        cameraKeys=data.camera.keys.slice().sort(function(a,b){return a.time-b.time;});
+        lightKeys=data.lighting.keys.length?data.lighting.keys.slice().sort(function(a,b){return a.time-b.time;}):defaultLightKeys();
+        var ct=data.camera.transform;
+        [posX,posY,posZ].forEach(function(el,i){el.value=ct.position[i];});
+        [rotX,rotY,rotZ].forEach(function(el,i){el.value=ct.rotationDegrees[i];});
+        document.getElementById('shotName').value=data.camera.name||'Imported shot';
+        if(cameraKeys.length&&cameraKeys[0].lens)lensInput.value=cameraKeys[0].lens;
+        if(data.playback)document.getElementById('lockInput').checked=data.playback.nonInteractive!==false;
+        applyCamera();
         var impBeats=(data.actors&&data.actors[0]&&data.actors[0].beats)||[];
         if(impBeats.length){
           var mapBeat=function(b){
@@ -1325,7 +1366,7 @@
           renderBeatUI();
         }else if(typeof data.duration==='number')DURATION=Math.max(1,data.duration);
         if(data.title||data.id){var sn=document.getElementById('sceneName');if(sn)sn.value=data.title||data.id.replace(/[-_]+/g,' ');syncSceneName();}
-        showToast('Sequence imported');seek(0);
+        showToast(check.errors.length?'Sequence imported; replace Sit before game export.':'Sequence imported');seek(0);
       }catch(e){showToast('That sequence file is not supported');}
     };
     reader.readAsText(file);this.value='';
@@ -1369,7 +1410,7 @@
     setActor:setActor,getActor:function(){return actorId;},
     setActor2:setActor2,addActor2:addActor2,clearActor2:clearActor2,getActor2:function(){return actor2Id;},
     getSet:function(){return currentSetId;},switchSet:switchSet,
-    exportData:exportData,applyCamera:applyCamera,
+    exportData:exportData,validateExport:exportValidation,applyCamera:applyCamera,
     setPose:function(p){if(poseController)poseController.setPose(p);},
     getPose:function(){return poseController?poseController.pose:null;},
     getFigure:function(){

@@ -48,3 +48,29 @@ offline use. Vendor libs (`vendor/`) are bundled; Google Fonts needs network.
   (coin heads floating above the body, as in the game).
 - To refresh this repo from the hosted artifact: export the `cinematic-studio`
   artifact and replace `index.html`.
+
+## Export contract and sample sequence
+
+Before downloading JSON, the Studio checks the schema, known actor IDs,
+stage/spawn locations, beat bounds, valid game poses, camera vectors/lenses,
+lighting keys, and subtitle bounds. Overlapping dialogue is a warning because
+the game shows only its first active line. Sit is still available for editor
+preview, but cannot be exported as a game-ready pose until the game player
+implements Sit. Old files containing Sit can be reopened and corrected.
+
+Camera keys now preserve the transform/lens present when the key is added.
+Imports restore camera/lighting data and the input-lock setting. Default keys
+outside a shortened scene are omitted; out-of-range custom keys must be undone
+or moved back into the timeline.
+
+The sample [Gideon's Town Welcome](examples/gideon-town-welcome.sequence.json)
+uses the game's existing Gideon NPC, plaza set, and real game assets. Import
+it in the Studio, or copy it to the game's `assets/cinematics/` folder and
+load `?cine=gideon-town-welcome` once onboarding is closed. The fixture is
+local only until explicitly copied into the game project.
+
+Run the contract regression checks with:
+
+```sh
+node --test tests/sequence.test.cjs
+```
