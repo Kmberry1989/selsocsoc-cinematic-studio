@@ -1122,6 +1122,7 @@
     syncDuration();renderBeatUI();seek(idx>0?list[idx-1].start+0.05:0.05);showToast('Beat removed');
   }
   function newScene(){
+    importedSceneId = '';
     setPlaying(false);beats=defaultBeats();beats2=[];customKeys=[];history=[];cameraKeys=defaultCameraKeys();lightKeys=defaultLightKeys();
     clearActor2();
     document.querySelectorAll('.key.custom').forEach(function(k){k.remove();});
@@ -1140,7 +1141,8 @@
     showToast((track==='camera'?'Camera':'Actor pose')+' key added at '+t.toFixed(1)+'s');
   }
   function sceneTitle(){var el=document.getElementById('sceneName');var t=el?el.value.trim():'';return t||'Mayor Mayor intro';}
-  function sceneId(){return sceneTitle().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'untitled-scene';}
+  var importedSceneId = '';
+  function sceneId(){return importedSceneId || sceneTitle().toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')||'untitled-scene';}
   function syncSceneName(){var h=document.querySelector('.sequence-name');if(h)h.textContent=sceneTitle();var p=document.getElementById('exportPath');if(p)p.textContent='assets/cinematics/'+sceneId()+'.sequence.json';}
   function exportBeats(list){return list.map(function(b){var o={time:Number(b.start.toFixed(4)),duration:Number((b.end-b.start).toFixed(4)),action:b.pose,easing:document.getElementById('easeSelect').value};if(b.move)o.move=true;if(b.hop)o.hop=true;return o;});}
   function exportActors(){
@@ -1302,7 +1304,7 @@
   document.getElementById('copyPathBtn').addEventListener('click',function(){
     navigator.clipboard.writeText(document.getElementById('exportPath').textContent).then(function(){showToast('Game path copied');});
   });
-  document.getElementById('sceneName').addEventListener('input',syncSceneName);
+  document.getElementById('sceneName').addEventListener('input',function(){importedSceneId='';syncSceneName();});
   document.getElementById('downloadBtn').addEventListener('click',function(){
     syncSceneName();
     var data=exportData();if(showExportValidation(data).errors.length)return;
@@ -1365,6 +1367,7 @@
           }
           renderBeatUI();
         }else if(typeof data.duration==='number')DURATION=Math.max(1,data.duration);
+        importedSceneId = data.id || '';
         if(data.title||data.id){var sn=document.getElementById('sceneName');if(sn)sn.value=data.title||data.id.replace(/[-_]+/g,' ');syncSceneName();}
         showToast(check.errors.length?'Sequence imported; replace Sit before game export.':'Sequence imported');seek(0);
       }catch(e){showToast('That sequence file is not supported');}
