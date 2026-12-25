@@ -127,6 +127,8 @@
     .toast.show{opacity:1;transform:translate(-50%,0)}
     .mobile-tabs{display:none}
     .file-input{display:none}
+    /* Bound the stage independently of the long, scrollable inspector. */
+    @media(min-width:651px){.app{height:100dvh;min-height:680px}.timeline{max-height:310px;overflow:auto}}
     @media(max-width:920px){
       .workspace{grid-template-columns:170px minmax(390px,1fr)}.inspector{display:none}.center{grid-column:2}.sidebar{grid-row:1}
       .inspector.mobile-open{display:block;position:fixed;inset:58px 0 0 auto;width:min(320px,90vw);z-index:12;box-shadow:var(--shadow)}
@@ -153,7 +155,7 @@
     </button>
     <div class="sequence-name">Mayor Mayor intro</div>
     <span class="status">30 FPS · 6.0 SEC</span>
-    <button class="toolbtn" id="newSceneBtn" title="Start a clean scene"><span>New scene</span></button>
+    <button class="toolbtn" id="newSceneBtn" aria-label="New scene" title="Start a clean scene"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg><span>New scene</span></button>
     <label class="toolbtn" for="importFile" title="Import sequence">
       <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4"/><path d="M5 19h14"/></svg><span>Import</span>
     </label>
@@ -502,7 +504,18 @@
   function loadProp(url){
     if(propCache[url])return Promise.resolve(propCache[url].clone());
     return new Promise(function(res,rej){
-      new THREE.GLTFLoader().load(url,function(g){propCache[url]=g.scene;res(g.scene.clone());},undefined,rej);
+      var loader = new THREE.GLTFLoader();
+      // The original plaza oak has one embedded buffer and two unindexed views.
+      loader.register(function(parser){
+        return {name:'SnugPlazaBufferViews', beforeRoot:function(){
+          var doc=parser.json;
+          if(!doc.buffers || doc.buffers.length!==1 || doc.buffers[0].uri)return;
+          (doc.bufferViews||[]).forEach(function(view){
+            if(view.buffer===undefined)view.buffer=0;
+          });
+        }};
+      });
+      loader.load(url,function(g){propCache[url]=g.scene;res(g.scene.clone());},undefined,rej);
     });
   }
   function shadowify(o){o.traverse(function(n){if(n.isMesh){n.castShadow=true;n.receiveShadow=true;}});}
@@ -1096,6 +1109,8 @@
     renderer.setSize(Math.max(1,r.width),Math.max(1,r.height),false);
     renderer.setPixelRatio(d);
     camera.aspect=Math.max(0.1,r.width/Math.max(1,r.height));
+    // Match the game on portrait screens. Leave exported lens keys untouched.
+    camera.zoom=Math.min(1,camera.aspect*0.75);
     camera.updateProjectionMatrix();
   }
 

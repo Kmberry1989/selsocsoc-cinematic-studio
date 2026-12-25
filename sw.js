@@ -1,5 +1,5 @@
 /* Cinematic Studio service worker — offline app shell (additive; never caches cross-origin) */
-const CACHE = 'cinematic-studio-v4';
+const CACHE = 'cinematic-studio-v5';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'sequence-validation.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
